@@ -80,6 +80,8 @@ cd proj2_make/TOP/SIM/GLS      ; bash run_gls.sh prep chip demo ; bash run_gls.s
 | M5-5 | PVS DRC (UART V3 와 같은 rule deck) : v1 1,254 건 → v2 1,131 건, 남은 것은 PAD ring Metal4 와 기판 soft check 뿐 (아래) | 완료 |
 | M5-6 | Tempus sign-off STA (SI on, SPEF 99.96 %) : setup +1.166 / hold +0.009 ns, CDC +8.170 ns, 위반 0 · untested 전부 SDC 의도 ([`signoff/`](proj2_make/TOP/APR/signoff)) | PASS |
 | M5-6 | static IR (Voltus) : Metal8 stripe 15 / 30 / 60 / 120 µm → VSS 2.27 / 2.39 / 2.55 / 2.79 mV (threshold 90 mV), 위반 0 | 완료 |
+| M5-7 | fmax 탐색 : 칩 P&R 3 ns 목표 → reg2reg −44 ps (5 path) · max_tran 3 net만 남음, 약 330 MHz 까지 구조적 여유 (아래 "fmax 탐색") | 미달 (기록) |
+| M5-7 | clock gating (core) : flop 98.6 % 게이팅, 펌웨어 activity 기준 전력 −67 % · 면적 −13 % (아래 "Clock gating") | 완료 |
 | TB | mutation 21 종 (RTL 버그 주입) : 미검출 6 종 분석 → 실제 빈틈 1 종 (인터럽트에 걸린 csrw minstret 이 카운터를 써 버림) 은 t11_irq_csr 추가로 검출, 5 종은 중복 로직이라 등가 (아래) | 16 / 16 검출 |
 | 데모 | UART 콘솔 펌웨어 (d01_demo) 로 칩 합성 · P&R · LEC · GLS 다시 수행 (아래 "데모 칩") | RTL · LEC · GLS SS PASS, GLS FF 미실시 |
 
@@ -147,6 +149,45 @@ MCU 칩은 PAD 22 개에 코어가 die 를 정한다 (core-limited, 1 mm, densit
 V3 의 DRC 는 칩 본체 (`uart_chip_top_allpad`) 를 top 으로 돌렸고, MCU 는 SEALRING · LOGO 를 감싼 최종 셀로 돌렸다.
 PVS 실행 주의 : 서버의 `pvs` 는 시스템 LVM 명령이 먼저 잡힌다 → PVS 설치 경로의 `bin/pvs` 를 직접 쓰고,
 Innovus 용 `OA_HOME` 이 잡혀 있으면 `env -u OA_HOME` 으로 뺀다.
+
+## fmax 탐색 (같은 RTL, 클럭 목표만 변경)
+
+sign-off 주파수는 100 MHz(10 ns)로 유지하고, 같은 RTL이 어디까지 빨라질 수 있는지만 본 실험이다.
+합성은 `run_syn_mcu_fmax.tcl` / `run_syn_chip_fmax.tcl`, SDC는 `*_fmax.sdc`(CDC `set_max_delay` = 짧은 주기)를 쓴다.
+P&R은 칩 스크립트에 `APR_NETLIST` / `APR_SDC`를 넘겨 `work_chip_fmax3` / `work_chip_fmax4`에서 실행했다.
+
+| 목표 주기 | 합성 slack (core) | core 면적 (µm²) | 칩 P&R setup WNS / TNS (위반 path) | hold | max_tran |
+|---|---|---|---|---|---|
+| 10 ns | +1.824 ns | 110,529 | +1.174 (0) | +0.009 | 0 |
+| 7 ns | +1.352 | 110,576 | — | — | — |
+| 5 ns | +0.012 | 110,619 | — | — | — |
+| 4 ns | +0.003 | 110,815 | −0.015 / −0.015 (reg2reg 1) | +0.009 | 2 net |
+| 3 ns | +0.001 | 111,251 | −0.044 / −0.066 (reg2reg 5) | +0.011 | 3 net |
+| 2.5 ns | 0 | 112,049 | — | — | — |
+
+- **목표 주기와 실제 결과.** 3 ns 목표 run은 3.044 ns(약 328 MHz)면 통과한다. 4 ns 목표 run은 4.015 ns(약 249 MHz)가 한계다. 목표가 빡빡할수록 합성과 P&R이 더 공격적으로 최적화하고, core 면적 증가는 1.4 % 이내다.
+- **합성과 P&R 차이.** 합성 slack 0(3 ns)이 P&R 후 −44 ps가 됐다. 배선 지연이 주기의 약 1.5 %를 먹었다.
+- **I/O와 CDC.** 3 ns에서도 R2O +0.119 ns, CDC +1.76 ns로 통과한다. 남은 것은 core reg2reg 5 path와 max_tran 3 net이다.
+- **미실시.** ECO(중간점 repeater)나 useful skew로 닫는 작업은 하지 않았다. 모든 timing은 Innovus `timeDesign` 기준이고, 이 run들은 Tempus를 하지 않았다.
+
+## Clock gating (core `mcu_top`, 10 ns)
+
+Genus clock gating 삽입(`run_syn_mcu_cg.tcl`)을 했다. LEC용 합성(`run_syn_mcu_cg_lec.tcl`)까지 했지만 clock gating netlist의 LEC 결과는 기록이 없다(미확인).
+전력은 각 netlist를 zero-delay gate-level 시뮬레이션(Xcelium, `-notimingchecks`, 펌웨어 p03_uart)으로 돌려 TCF(`tb_mcu.dut`)를 뽑고, 그 netlist와 TCF로 Genus `report_power`를 했다(`SIM/PWR/base` = `netlist_mcu_10ns`, `SIM/PWR/cg` = `netlist_cg_10`).
+
+| 항목 | base | clock gating | 변화 |
+|---|---|---|---|
+| 면적 | 110,529 µm² | 96,172 µm² | **−13.0 %** |
+| inst / seq | 27,361 / 10,857 | 27,499 / 11,996 | ICG 1,139 개가 seq로 집계 |
+| 게이팅된 flop | — | 10,703 / 10,857 (98.6 %) | 제외 154 : enable 없음 112 · bank 너비 부족 40 · 상수 enable 2 |
+| 전력 total (SS, 100 MHz) | 2.134 mW | **0.698 mW** | **−67.3 %** |
+| register | 1.987 mW | 0.337 mW | −83 % |
+| logic | 0.145 mW | 0.117 mW | −19 % |
+| clock (ICG) | 0.003 mW | 0.243 mW | ICG 셀이 clock으로 집계 |
+
+- **면적이 준 이유.** flop마다 있던 enable feedback mux가 ICG 하나로 대체됐다.
+- **전력이 준 이유.** base 전력의 93 %가 매 cycle 클럭을 받는 register internal 전력이었다. 게이팅이 이 부분을 끊었다.
+- **한계.** 합성 netlist라 ideal clock 기준이고, clock tree 전력은 포함하지 않았다. activity는 펌웨어 1 개다. UART 대기가 긴 펌웨어라 절감이 크게 나왔을 수 있다. clock gating netlist의 P&R은 하지 않았다.
 
 ## 데모 칩 (UART 콘솔 펌웨어)
 
