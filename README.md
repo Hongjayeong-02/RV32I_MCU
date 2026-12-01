@@ -78,6 +78,8 @@ cd proj2_make/TOP/SIM/GLS      ; bash run_gls.sh prep chip demo ; bash run_gls.s
 | M5-4 | 칩 GLS v2 (p03_uart, PAD 모델, SS / FF) : halt@41501 = RTL, SDF 에러 0 / SDFINF 0, 위반은 CDC 동기화기 1단 4 건뿐 | PASS |
 | M5-5 | GDS merge (Virtuoso, Stream In 3 회 0 error) + SEALRING · LOGO → 최종 칩 1020 × 1020 µm, Stream Out 0 error | 완료 |
 | M5-5 | PVS DRC (UART V3 와 같은 rule deck) : v1 1,254 건 → v2 1,131 건, 남은 것은 PAD ring Metal4 와 기판 soft check 뿐 (아래) | 완료 |
+| M5-6 | Tempus sign-off STA (SI on, SPEF 99.96 %) : setup +1.166 / hold +0.009 ns, CDC +8.170 ns, 위반 0 · untested 전부 SDC 의도 ([`signoff/`](proj2_make/TOP/APR/signoff)) | PASS |
+| M5-6 | static IR (Voltus) : Metal8 stripe 15 / 30 / 60 / 120 µm → VSS 2.27 / 2.39 / 2.55 / 2.79 mV (threshold 90 mV), 위반 0 | 완료 |
 | TB | mutation 21 종 (RTL 버그 주입) : 미검출 6 종 분석 → 실제 빈틈 1 종 (인터럽트에 걸린 csrw minstret 이 카운터를 써 버림) 은 t11_irq_csr 추가로 검출, 5 종은 중복 로직이라 등가 (아래) | 16 / 16 검출 |
 | 데모 | UART 콘솔 펌웨어 (d01_demo) 로 칩 합성 · P&R · LEC · GLS 다시 수행 (아래 "데모 칩") | RTL · LEC · GLS SS PASS, GLS FF 미실시 |
 

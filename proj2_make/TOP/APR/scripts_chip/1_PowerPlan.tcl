@@ -1,6 +1,7 @@
 ########################################
 # PowerPlan : mcu_chip_top (core ring + stripes, power PADs -> ring)
 ########################################
+if {[info exists ::env(APR_PITCH)]} { set PP $::env(APR_PITCH) } else { set PP 30 }
 
 # restoreDesign InitDesign.dat mcu_chip_top
 
@@ -18,8 +19,8 @@ addRing -nets {VDD VSS} -type core_rings -follow core \
 
 ## Stripe (core ~460 um : every 30 um)
 addStripe -nets {VDD VSS} -layer Metal8 -direction vertical \
-          -width 1 -spacing 1 -set_to_set_distance 30 \
-          -start_from left -start_offset 15
+          -width 1 -spacing 1 -set_to_set_distance $PP \
+          -start_from left -start_offset [expr {$PP / 2.0}]
 
 ## Special Route (cell rail -> ring / stripe, power PAD pin -> ring)
 sroute -connect {corePin padPin} -nets {VDD VSS} \

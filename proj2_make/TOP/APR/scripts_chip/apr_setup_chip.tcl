@@ -6,6 +6,7 @@ set DESIGN     mcu_chip_top
 set SYN_DIR    ../../SYN/netlist_chip_10ns
 set NETLIST    $SYN_DIR/mcu_chip_top_10ns.v
 set SDC        $SYN_DIR/mcu_chip_top_10ns.sdc
+if {[info exists ::env(APR_NETLIST)]} { set NETLIST $::env(APR_NETLIST) ; set SDC $::env(APR_SDC) }
 
 # die (um, square). core = die - 2 x (PAD 240 + ring channel 30)
 #   1000 -> core about 460 x 460 um, std-cell utilization about 52 % (core-limited, 22 PADs fit easily)
