@@ -33,6 +33,10 @@ class BuildError(Exception):
         pass
 
 
+def dump(elf):
+        # objdump prints the elf path on line 2 : keep only prog.elf (no build-machine path in the repo)
+        return run(['riscv64-unknown-elf-objdump', '-d', '-M', 'no-aliases', elf]).replace(elf, 'prog.elf', 1)
+
 def run(cmd, quiet=False):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
@@ -114,7 +118,7 @@ def build(name, src=None, extra=None, must_pass=True):
                         if os.path.exists(os.path.join(o, f)):
                                 os.remove(os.path.join(o, f))
                 open(os.path.join(o, 'rv32_rom.v'), 'w').write(rom_v(words, os.path.basename(src)))
-                open(os.path.join(o, 'prog.dump'), 'w').write(run(['riscv64-unknown-elf-objdump', '-d', '-M', 'no-aliases', elf]))
+                open(os.path.join(o, 'prog.dump'), 'w').write(dump(elf))
                 print(f'{name:<20} ROM {len(rom):5d} B | replay test (SoC only)')
                 return True
         r = subprocess.run([sys.executable, os.path.join(HERE, 'rv32_iss.py'), binf, o], capture_output=True, text=True)
@@ -127,7 +131,7 @@ def build(name, src=None, extra=None, must_pass=True):
         with open(os.path.join(o, 'expected.hex'), 'a') as f:
                 f.write('ffffffff\n' * 8)            # end marker
         open(os.path.join(o, 'rv32_rom.v'), 'w').write(rom_v(words, os.path.basename(src)))
-        open(os.path.join(o, 'prog.dump'), 'w').write(run(['riscv64-unknown-elf-objdump', '-d', '-M', 'no-aliases', elf]))
+        open(os.path.join(o, 'prog.dump'), 'w').write(dump(elf))
         return True
 
 

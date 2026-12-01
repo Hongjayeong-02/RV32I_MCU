@@ -1,5 +1,5 @@
 
-/home/claude/RV32I_MCU/tools/build/rv32ui_srli/prog.elf:     file format elf32-littleriscv
+prog.elf:     file format elf32-littleriscv
 
 
 Disassembly of section .text:

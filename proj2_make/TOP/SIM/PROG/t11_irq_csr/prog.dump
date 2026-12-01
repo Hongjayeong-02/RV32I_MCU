@@ -1,5 +1,5 @@
 
-/home/claude/PROJ2/TOOLS/build/t11_irq_csr/prog.elf:     file format elf32-littleriscv
+prog.elf:     file format elf32-littleriscv
 
 
 Disassembly of section .text:
