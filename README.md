@@ -1,3 +1,4 @@
+
 # PROJ2 : RV32I MCU — RTL to GDS
 
 직접 설계한 RV32I 5단 파이프라인 CPU + UART V4 + GPIO / Timer / TEST 를 묶은 MCU (목표 약 3만 instance).
@@ -81,7 +82,7 @@ cd proj2_make/TOP/SIM/GLS      ; bash run_gls.sh prep chip demo ; bash run_gls.s
 | M5-6 | Tempus sign-off STA (SI on, SPEF 99.96 %) : setup +1.166 / hold +0.009 ns, CDC +8.170 ns, 위반 0 · untested 전부 SDC 의도 ([`signoff/`](proj2_make/TOP/APR/signoff)) | PASS |
 | M5-6 | static IR (Voltus) : Metal8 stripe 15 / 30 / 60 / 120 µm → VSS 2.27 / 2.39 / 2.55 / 2.79 mV (threshold 90 mV), 위반 0 | 완료 |
 | M5-7 | fmax 탐색 : 칩 P&R 3 ns 목표 → reg2reg −44 ps (5 path) · max_tran 3 net만 남음, 약 330 MHz 까지 구조적 여유 (아래 "fmax 탐색") | 미달 (기록) |
-| M5-7 | clock gating (core) : flop 98.6 % 게이팅, 펌웨어 activity 기준 전력 −67 % · 면적 −13 % (아래 "Clock gating") | 완료 |
+| M5-7 | clock gating (core) : flop 98.6 % 게이팅, 펌웨어 activity 기준 전력 −67 % · 면적 −13 %, LEC PASS · GLS PASS (아래 "Clock gating") | 완료 |
 | TB | mutation 21 종 (RTL 버그 주입) : 미검출 6 종 분석 → 실제 빈틈 1 종 (인터럽트에 걸린 csrw minstret 이 카운터를 써 버림) 은 t11_irq_csr 추가로 검출, 5 종은 중복 로직이라 등가 (아래) | 16 / 16 검출 |
 | 데모 | UART 콘솔 펌웨어 (d01_demo) 로 칩 합성 · P&R · LEC · GLS 다시 수행 (아래 "데모 칩") | RTL · LEC · GLS SS PASS, GLS FF 미실시 |
 
@@ -172,7 +173,7 @@ P&R은 칩 스크립트에 `APR_NETLIST` / `APR_SDC`를 넘겨 `work_chip_fmax3`
 
 ## Clock gating (core `mcu_top`, 10 ns)
 
-Genus clock gating 삽입(`run_syn_mcu_cg.tcl`)을 했다. LEC용 합성(`run_syn_mcu_cg_lec.tcl`)까지 했지만 clock gating netlist의 LEC 결과는 기록이 없다(미확인).
+Genus clock gating 삽입(`run_syn_mcu_cg.tcl`), LEC용 합성(`run_syn_mcu_cg_lec.tcl`) 후 Conformal LEC(RTL ↔ netlist, `-gated_clock`) **PASS, 26 모듈 EQ**. clock gating netlist GLS(p03_uart)도 ALL PASS, halt@41501로 base와 같고, setup은 CLK_SYS +1,995 ps · cg enable +3,398 ps로 위반 0.
 전력은 각 netlist를 zero-delay gate-level 시뮬레이션(Xcelium, `-notimingchecks`, 펌웨어 p03_uart)으로 돌려 TCF(`tb_mcu.dut`)를 뽑고, 그 netlist와 TCF로 Genus `report_power`를 했다(`SIM/PWR/base` = `netlist_mcu_10ns`, `SIM/PWR/cg` = `netlist_cg_10`).
 
 | 항목 | base | clock gating | 변화 |
@@ -187,7 +188,7 @@ Genus clock gating 삽입(`run_syn_mcu_cg.tcl`)을 했다. LEC용 합성(`run_sy
 
 - **면적이 준 이유.** flop마다 있던 enable feedback mux가 ICG 하나로 대체됐다.
 - **전력이 준 이유.** base 전력의 93 %가 매 cycle 클럭을 받는 register internal 전력이었다. 게이팅이 이 부분을 끊었다.
-- **한계.** 합성 netlist라 ideal clock 기준이고, clock tree 전력은 포함하지 않았다. activity는 펌웨어 1 개다. UART 대기가 긴 펌웨어라 절감이 크게 나왔을 수 있다. clock gating netlist의 P&R은 하지 않았다.
+- **한계.** 합성 netlist라 ideal clock 기준이고, clock tree 전력은 포함하지 않았다. activity는 펌웨어 1 개다. UART 대기가 긴 펌웨어라 절감이 크게 나왔을 수 있다. 기본 activity 가정으로는 −72.5 %로 실제보다 낙관적이었다. clock gating netlist의 P&R은 하지 않았다.
 
 ## 데모 칩 (UART 콘솔 펌웨어)
 
