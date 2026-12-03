@@ -23,7 +23,8 @@ PROJ2/
 │   │   ├── scripts/          블록 (M4) : Innovus 0~5 단계 (UART V4 흐름), 6_EcoDrc.tcl, make_pdk_setup.sh
 │   │   └── scripts_chip/     칩 (M5) : PAD ring (mcu_chip.io, respace_chip.tcl), 0~5 단계, stream_pdkmap_chip.tcl
 │   ├── LEC/                  make_lec_pkg.sh (블록), make_lec_pkg_chip.sh (칩) : Conformal 서버로 옮길 LEC 패키지
-│   └── MERGE/                칩 GDS merge (M5-5) : mcu_logo.il, mcu_final.il (SEALRING · LOGO · 최종 셀)
+│   ├── MERGE/                칩 GDS merge (M5-5) : mcu_logo.il, mcu_final.il (SEALRING · LOGO · 최종 셀)
+│   └── FPGA/                 같은 RTL 을 CORE-5300 (XC7Z010) 보드에 : wrapper · XDC · PS relay · 보드 속도 TB (FPGA/README.md)
 └── TOOLS/                    서버 밖에서 실행 (RISC-V gcc, python3)
     ├── rv32_iss.py           golden model (commit trace)
     ├── check_replay.py       SoC 주변장치 테스트 검사 (RTL 인터럽트 시점 · MMIO 값만 받아 ISS 재실행)
@@ -56,6 +57,12 @@ setenv MCU_PROG d01_demo   # (tcsh) 합성 · LEC 패키지가 이 ROM 을 쓴�
 cd proj2_make/TOP/SIM/GLS      ; bash run_gls.sh prep chip demo ; bash run_gls.sh run chip demo   # 결과 chip/gls_demo_results.txt
 # GDS : Innovus 에서 source ../scripts_chip/stream_pdkmap_chip.tcl → Virtuoso Stream In 3 회
 #       (design → 표준셀 → IO) → CIW load "MERGE/mcu_final.il" → Stream Out → PVS DRC
+#       (v2p05 : strmin ×3 → virtuoso -nograph -replay (mcu_logo · mcu_final) → strmout, GUI 없이 같은 결과)
+# CTS slew 수정 run (v2p03 PlaceOpt 부터)
+cd proj2_make/TOP/APR/work_chip_v2p05 ; innovus -files ../scripts_chip/run_v2p05_cts.tcl -log ../log/v2p05_cts
+cd proj2_make/TOP/APR/work_chip_v2p05 ; tempus -files ../scripts_chip/sta_tempus_chip.tcl   # 끝나면 exit
+cd proj2_make/TOP/SIM/GLS      ; bash run_gls_v2p05.sh       # 결과 chip_v2p05/gls_results.txt
+cd proj2_make/TOP/LEC          ; bash make_lec_pkg_chip_v2p05.sh   # golden = netlist_chip_10ns_v2p03 (P&R 이 읽은 netlist)
 ```
 서버에 python3 가 없으면 주변장치 테스트 (p*) 는 trace / event 파일을 `PROG/<t>/replay.md5` 와 비교한다
 (replay PASS 를 확인한 실행과 바이트가 같으면 MD5OK).
@@ -85,11 +92,15 @@ cd proj2_make/TOP/SIM/GLS      ; bash run_gls.sh prep chip demo ; bash run_gls.s
 | M5-7 | clock gating (core) : flop 98.6 % 게이팅, 펌웨어 activity 기준 전력 −67 % · 면적 −13 %, LEC PASS · GLS PASS (아래 "Clock gating") | 완료 |
 | TB | mutation 21 종 (RTL 버그 주입) : 미검출 6 종 분석 → 실제 빈틈 1 종 (인터럽트에 걸린 csrw minstret 이 카운터를 써 버림) 은 t11_irq_csr 추가로 검출, 5 종은 중복 로직이라 등가 (아래) | 16 / 16 검출 |
 | 데모 | UART 콘솔 펌웨어 (d01_demo) 로 칩 합성 · P&R · LEC · GLS 다시 수행 (아래 "데모 칩") | RTL · LEC · GLS SS PASS, GLS FF 미실시 |
+| M5-8 | CTS slew 목표 수정 (v2p04 · v2p05) : SDC `set_clock_transition 0.05` 가 CCOpt 목표로 쓰임 → `target_max_trans 0.1` + `max_fanout 32` → slew 위반 11,279 → 0, clock 지연 −37 % (아래) | 완료 |
+| M5-8 | v2p05 sign-off 재실행 : Tempus setup +1.213 / hold +0.010 · GLS SS/FF halt@41501 · LEC 10,863 EQ · PVS DRC v2p03 과 rule 별 동일 | PASS |
+| M5-8 | PVS LVS (flat, Virtuoso merge GDS) : schematic 소자 PMOS 113,986 · NMOS 102,175 전부 일치, 불일치는 PAD black box 경계 · 핀 label 뿐 (v2p03 도 같은 구성) | core 일치 |
+| FPGA | 같은 RTL 을 CORE-5300 (XC7Z010) 에 : 50 MHz WNS +6.528 ns, 보드 콘솔 동작, UART 8.66 µs/bit 실측 ([`FPGA/`](proj2_make/TOP/FPGA)) | 보드 동작 |
 
 검증 범위 : 게이트 레벨은 펌웨어 1 개 (p03_uart : UART 루프백 · 인터럽트 · 타이머) 만 실행했다.
 나머지 65 개 테스트는 RTL 결과다. ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 합성 · P&R 을 다시 해야 한다.
-I/O 타이밍과 PAD 는 M5 에서 칩 SDC (출력 PAD 경로 40 % budget) 와 칩 GLS 로 확인했다. LVS 는 하지 않았다
-(UART V3 에서 IO 라이브러리 LEF ↔ GDS PAD 핀 80 µm 불일치와 IO bulk 모델링으로 미통과, 같은 IO 라이브러리).
+I/O 타이밍과 PAD 는 M5 에서 칩 SDC (출력 PAD 경로 40 % budget) 와 칩 GLS 로 확인했다. LVS 는 PAD 를 black box 로 두고 flat 으로 돌려
+core 소자 일치까지 확인했다. PAD 경계 · 핀 label 불일치는 UART V3 와 같은 IO 라이브러리 한계다 (아래 "v2p05").
 
 ## TB 신뢰성 : mutation
 
@@ -235,3 +246,55 @@ ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 칩 flow 전체를
   `-neg_tchk` 제거, `-notimingchecks` 모두 같음. 같은 fast 셀 모델로 SDF 없이 elaborate 하면 5 초. min SDF 는 max 와 구조 (CELL 69,142 · INTERCONNECT 110,278) 가 같고
   PATHPULSE · COND 없음, 음수 값 개수도 칩 v2 min SDF 와 비슷 → 원인 미확인, 툴 쪽 문제로 추정해 기록만 함.
   FF hold 는 P&R STA (FF view, +0.006 ns · 위반 0) 로 대신한다. SS/FF GLS 를 모두 통과한 대표 결과는 칩 v2.
+
+## v2p05 : CTS slew 수정과 sign-off 재실행
+
+**원인.** v2p03 CTS 리포트의 slew 위반 11,279 건은 SDC 의 `set_clock_transition 0.05` (ideal clock 가정값) 를 CCOpt 가 목표 slew 로 가져가서 생겼다.
+목표를 명시하고 (`set_ccopt_property target_max_trans 0.1`), 남은 위반 (RAM flop, leaf fanout 100) 은 `max_fanout 32` 로 풀었다. 같은 PlaceOpt DB 에서 CTS 부터 다시 돌렸다.
+
+| 항목 | v2p03 | v2p04 (target 0.1) | v2p05 (+ fanout 32) |
+|---|---|---|---|
+| slew 위반 | 11,279 | 708 | **0** |
+| clock buffer (SYS / UART) | 205 / 9 | 119 / 4 | 354 / 11 |
+| CLK_SYS insertion (ns) | 0.842 ~ 0.870 | 0.519 ~ 0.560 | 0.513 ~ 0.555 |
+| CLK_SYS skew | 28 ps | 41 ps | 42 ps |
+| setup / hold WNS | +1.174 / +0.009 | +1.199 / +0.011 | +1.210 / +0.010 |
+
+**sign-off 재실행 (v2p05, v2p03 과 같은 기준)**
+
+| 단계 | 결과 |
+|---|---|
+| Tempus (SI on) | setup +1.213 / hold +0.010 ns · CDC +8.229 ns · 위반 0 · check_timing 은 v2p03 과 같음 |
+| GLS SS / FF (p03_uart) | halt@41501 = RTL · SDFINF 0 · SS 위반 4 = 동기화기 1단 3 + `r_ifidInst_reg[5]` 1 (첫 clock edge 5,503 ps, 리셋 직후 settle · clock 지연이 짧아져 첫 edge 가 앞당겨짐) |
+| LEC 합성 ↔ P&R | PO 6 + DFF 10,857 = 10,863 Equivalent |
+| PVS DRC | v2p03 과 rule 별 동일 (METAL4 124 + 6 · soft_check 1,000 + 1) → CTS 변경으로 새 위반 0 |
+| PVS LVS (flat) | 아래 |
+
+**LEC golden 수정.** 처음 v2p05 LEC 에서 non-equivalent 354 점이 나왔다. golden 으로 `netlist_chip_10ns` 를 썼는데 이 폴더는 데모 펌웨어 ROM (d01_demo) 으로 다시 합성된 것이었다.
+P&R 이 실제로 읽은 `netlist_chip_10ns_v2p03` (p03_uart ROM) 으로 바꾸자 0 이 됐다. 같은 golden 으로 v2p03 도 다시 돌려 10,863 EQ 를 확인했다.
+
+**LVS.** UART V3 와 같은 PVS rule, PAD 셀은 `lvs_black_box`, GDS 는 Virtuoso merge (`mcu_chip_top`), source 는 `saveNetlist -includePowerGround -includePhysicalInst -flat` 에서 FILL 인스턴스와 셀 stub module 을 뺀 netlist.
+
+| | v2p03 (layout : schematic) | v2p05 | unmatched |
+|---|---|---|---|
+| PMOS G45P1SVT | 113,699 : 113,637 | 114,048 : 113,986 | 62 : 0 |
+| NMOS G45N1SVT | 101,912 : 101,826 | 102,261 : 102,175 | 86 : 0 |
+| IO 소자 P2 · N2SVT | 67 · 67 : 0 | 67 · 67 : 0 | 134 : 0 |
+| PAD instance | — : 129 | — : 129 | 0 : 129 |
+| net | 124,328 : 124,418 | 124,677 : 124,767 | 2 : 1 |
+
+layout 쪽 unmatched 282 개는 flatten 으로 풀린 PAD 내부 소자, schematic 쪽 129 개는 PAD instance 수와 같다. 불일치 instance 목록은 PAD 계열뿐이고 report 에 `u_mcu` 는 0 회.
+core 소자 증가 (+349 / +349) 는 CTS buffer 증가분이다. 판정은 MISMATCH 이고 남은 원인은 IO 라이브러리 (PAD 핀 label · IO bulk), UART V3 와 같다.
+
+## FPGA (CORE-5300)
+
+ASIC sign-off 한 RTL 을 바꾸지 않고 보드 wrapper 만 붙여 Zynq PL 에 올렸다. PS 는 UART 중계만 한다. 자세한 내용 · 막혔던 곳은 [`FPGA/README.md`](proj2_make/TOP/FPGA/README.md).
+
+| 항목 | 결과 |
+|---|---|
+| 구현 (Vivado 2022.2, clk_sys 50 MHz) | WNS +6.528 / WHS +0.013 ns · LUT 21 % · FF 7 % |
+| ASIC 대비 | 같은 RAM 1 KB 가 ASIC 은 DFF 8,192, FPGA 는 LUT RAM 128 로 추론 → FF 10,857 → 2,414 |
+| 펌웨어 | `d02_fpga` = `d01_demo` 에서 BAUDDIV 25 (115,412 baud) · TICK 20 ms 만 변경 |
+| 보드 | Tera Term 에서 help · led · sw · stat · exit 응답, LED · 스위치 값 일치 |
+| 스코프 | TX 'U' (0x55) 5 bit = 43.3 µs → 8.66 µs/bit (설계 8.664 µs) |
+| 교차 확인 | `stat` : mcycle / 50 MHz = 18.41 s · timer tick × 20 ms = 18.40 s · 버튼 IRQ 수 = 누른 횟수 |

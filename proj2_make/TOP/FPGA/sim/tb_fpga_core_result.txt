@@ -1,0 +1,18 @@
+
+[TB] first start bit width = 8666.9 ns (expected 8666.7 ns)
+
+RV32I MCU demo (UART V4 + 5-stage core)
+> help
+help | led <hex> | sw | stat | exit
+> led 5
+led=5
+> sw
+sw=5
+> stat
+cycle=000782fe instret=0002ee0e tick=0000 btn=01
+> exit
+bye
+
+[TB] halt at 16447.5 us , chars 187 , LED 5
+[TB] PASS
+tb_fpga_core.v:109: $finish called at 16447536667 (1ps)
