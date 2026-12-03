@@ -269,6 +269,7 @@ ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 칩 flow 전체를
 | LEC 합성 ↔ P&R | PO 6 + DFF 10,857 = 10,863 Equivalent |
 | PVS DRC | v2p03 과 rule 별 동일 (METAL4 124 + 6 · soft_check 1,000 + 1) → CTS 변경으로 새 위반 0 |
 | PVS LVS (flat) | 아래 |
+| Voltus static IR | VSS max 2.262 mV / avg 2.015 mV (v2p03 2.394 / 2.106) · 정적 전류 3.547 mA (v2p03 3.707) · threshold 90 mV 의 2.5 %. VSS 최악 2.26 mV 중 Metal9 ring 에서 이미 2.13 mV → drop 대부분이 PAD → ring 구간 (stripe 간격 15 ~ 120 µm 에도 2.27 ~ 2.79 mV 로 둔감한 이유) |
 
 **LEC golden 수정.** 처음 v2p05 LEC 에서 non-equivalent 354 점이 나왔다. golden 으로 `netlist_chip_10ns` 를 썼는데 이 폴더는 데모 펌웨어 ROM (d01_demo) 으로 다시 합성된 것이었다.
 P&R 이 실제로 읽은 `netlist_chip_10ns_v2p03` (p03_uart ROM) 으로 바꾸자 0 이 됐다. 같은 golden 으로 v2p03 도 다시 돌려 10,863 EQ 를 확인했다.
