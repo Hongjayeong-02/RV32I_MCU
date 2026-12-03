@@ -30,6 +30,29 @@ CAMERA 헤더 (Select SW = CAMERA) : G15 = uartTx (스코프)
 | 시간 교차 확인 (`stat`) | mcycle / 50 MHz = 18.41 s · timer tick × 20 ms = 18.40 s |
 | GPIO IRQ | PL PB1 누른 횟수 = `btn` 값 |
 
+## 사진 · 측정
+
+**보드 동작.** 콘솔에서 `led 5` 입력 → PL LED4..LED1 = 0101 (LED3 · LED1 점등). 왼쪽 위는 같은 사진의 LED 부분 확대.
+
+![CORE-5300 led 5](docs/board_led5.jpg)
+
+**콘솔 (Tera Term, 115,200 8N1).** PC ↔ PS UART0 ↔ relay.c ↔ PS UART1 (EMIO) ↔ PL MCU UART. `stat` 은 mcycle · minstret · timer tick · 버튼 IRQ 수.
+
+<img src="docs/teraterm_console.png" width="480">
+
+**UART TX 파형 (R&S RTB2002, 10 µs/div, trigger 하강 1.6 V).** 보드 핀 = MCU `o_uartTx` 를 그대로 낸 `je_tx`.
+
+| 문자 | 파형 | 읽는 법 (LSB 먼저) |
+|---|---|---|
+| `U` 0x55 | ![U](docs/scope_tx_U.jpg) | start 0 → 1 0 1 0 1 0 1 0 → stop 1 · 커서 t1 → t2 = 5 bit = 43.3 µs → **8.66 µs/bit** (설계 416 / 48.01 MHz = 8.664 µs, 115,412 baud) |
+| `\r` 0x0D | ![CR](docs/scope_tx_cr.jpg) | start 0 → 1 0 1 1 0 0 0 0 → stop 1 · 뒤쪽 low 4 bit 구간 ≈ 34.6 µs |
+
+**Vivado (impl, clk_sys 50 MHz).**
+
+![timing](docs/vivado_timing.png)
+
+![utilization](docs/vivado_util.png)
+
 ## 막혔던 곳
 | 증상 | 원인 → 확인 |
 |---|---|

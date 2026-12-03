@@ -291,6 +291,9 @@ core 소자 증가 (+349 / +349) 는 CTS buffer 증가분이다. 판정은 MISMA
 
 ASIC sign-off 한 RTL 을 바꾸지 않고 보드 wrapper 만 붙여 Zynq PL 에 올렸다. PS 는 UART 중계만 한다. 자세한 내용 · 막혔던 곳은 [`FPGA/README.md`](proj2_make/TOP/FPGA/README.md).
 
+<img src="proj2_make/TOP/FPGA/docs/board_led5.jpg" width="560"> <img src="proj2_make/TOP/FPGA/docs/scope_tx_U.jpg" width="400">
+
+
 | 항목 | 결과 |
 |---|---|
 | 구현 (Vivado 2022.2, clk_sys 50 MHz) | WNS +6.528 / WHS +0.013 ns · LUT 21 % · FF 7 % |
