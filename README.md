@@ -265,6 +265,8 @@ ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 칩 flow 전체를
 | 단계 | 결과 |
 |---|---|
 | Tempus (SI on) | setup +1.213 / hold +0.010 ns · CDC +8.229 ns · 위반 0 · check_timing 은 v2p03 과 같음 |
+| 출력 부하 민감도 (Tempus) | SDC `set_load 0.01` → 5 / 10 pF 로 바꿔 재분석 : R2O (`o_halt`) +4.183 → +3.947 / +3.647 ns (약 50 ps/pF) · max_transition · max_capacitance 위반 0 |
+| hold 기준 | hold WNS +0.010 ns 는 `set_clock_uncertainty -hold 0.05` 를 뺀 값 (실제 여유 약 60 ps) |
 | GLS SS / FF (p03_uart) | halt@41501 = RTL · SDFINF 0 · SS 위반 4 = 동기화기 1단 3 + `r_ifidInst_reg[5]` 1 (첫 clock edge 5,503 ps, 리셋 직후 settle · clock 지연이 짧아져 첫 edge 가 앞당겨짐) |
 | LEC 합성 ↔ P&R | PO 6 + DFF 10,857 = 10,863 Equivalent |
 | PVS DRC | v2p03 과 rule 별 동일 (METAL4 124 + 6 · soft_check 1,000 + 1) → CTS 변경으로 새 위반 0 |
