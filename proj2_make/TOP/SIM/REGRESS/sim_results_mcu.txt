@@ -66,5 +66,6 @@ mcu_t08_trap               PASS  2 FAIL  0 *E  0 trace same replay -       | ALL
 mcu_t09_irq                PASS  2 FAIL  0 *E  0 trace same replay -       | ALL PASS  commits=250 cycles=435 CPI=1.74 traps=8(int 8) apb=26 mode=hex halt@43
 mcu_t10_csr                PASS  2 FAIL  0 *E  0 trace same replay -       | ALL PASS  commits=128 cycles=196 CPI=1.53 traps=0(int 0) apb=1 mode=hex halt@194
 mcu_t11_irq_csr            PASS  2 FAIL  0 *E  0 trace same replay -       | ALL PASS  commits=73 cycles=124 CPI=1.69 traps=2(int 2) apb=6 mode=hex halt@122
+mcu_t12_pslverr            PASS  1 FAIL  0 *E  0 trace -    replay MD5OK   | ALL PASS  commits=104 cycles=233 CPI=2.24 traps=2(int 0) apb=17 mode=replay halt
 
-TOTAL : 66 PASS, 0 FAIL   (replay needs re-check : 0)
+TOTAL : 67 PASS, 0 FAIL   (replay needs re-check : 0)

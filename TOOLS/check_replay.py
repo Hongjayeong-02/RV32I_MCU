@@ -10,6 +10,8 @@ check_replay.py : compare an RTL run with the ISS when the ISS cannot predict
   The ISS is then stepped in RTL order :
       - an interrupt is injected exactly where the RTL took it (pc must match)
       - a synchronous trap must also happen in the ISS at the same pc / cause
+        (exception : a store access fault on a word store to UART CTRL / BAUDDIV =
+         V4 refused config write while CFG_BUSY ; the RTL decides whether it faulted)
       - a value the ISS cannot know (UART / GPIO / TIMER read, mcycle) is taken
         from the RTL commit ; nothing else is
       - every commit line (pc, inst, rd write, store address / data) must match
@@ -50,6 +52,20 @@ class ReplayIss(I.Iss):
                 return None
 
 
+UART_CFG = (0x4000_000C, 0x4000_0010)           # CTRL, BAUDDIV : refused while CFG_BUSY
+
+
+def uart_cfg_store(iss, pc):
+        """address if the instruction at pc is a word store to UART CTRL / BAUDDIV, else None"""
+        inst = int.from_bytes(iss.rom[pc:pc + 4], 'little')
+        if inst & 0x7F != 0x23 or (inst >> 12) & 7 != 2:
+                return None
+        rs1 = (inst >> 15) & 31
+        imm = I.sx(((inst >> 25) << 5) | ((inst >> 7) & 31), 12)
+        a = (iss.x[rs1] + imm) & I.M32
+        return a if a in UART_CFG else None
+
+
 def main():
         ap = argparse.ArgumentParser()
         ap.add_argument('rom_bin')
@@ -76,6 +92,12 @@ def main():
                         if cause >> 31:
                                 iss.take_trap(cause, 0, pc)
                                 nI += 1
+                        elif cause == 7 and uart_cfg_store(iss, pc) is not None:
+                                # UART V4 refused config write (CFG_BUSY -> PSLVERR) : the ISS does not
+                                # model CFG_BUSY, so the RTL decides *whether* it faulted ; the ISS still
+                                # checks that it is a word store to CTRL / BAUDDIV and takes the trap
+                                iss.take_trap(7, uart_cfg_store(iss, pc), pc)
+                                iss.pslverr = getattr(iss, 'pslverr', 0) + 1
                         else:
                                 before = iss.nTraps
                                 try:
@@ -109,8 +131,8 @@ def main():
                         nC += 1
 
         ok_halt = iss.halted and iss.passed
-        print('PASS: R1 replay commit trace == ISS (%d commits, %d traps of which %d interrupts, %d peripheral/mcycle reads)'
-              % (nC, nT, nI, iss.mmioReads) if not err else 'FAIL: R1 replay commit trace == ISS')
+        print('PASS: R1 replay commit trace == ISS (%d commits, %d traps of which %d interrupts, %d PSLVERR faults, %d peripheral/mcycle reads)'
+              % (nC, nT, nI, getattr(iss, 'pslverr', 0), iss.mmioReads) if not err else 'FAIL: R1 replay commit trace == ISS')
         for m in err:
                 print('  ' + m)
         print('PASS: R2 ISS reached TEST_STATUS = PASS' if ok_halt else 'FAIL: R2 ISS reached TEST_STATUS = PASS')

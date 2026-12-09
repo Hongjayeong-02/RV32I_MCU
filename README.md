@@ -13,7 +13,7 @@ PROJ2/
 │   │   ├── TESTBENCH/        tb_rv32_* (모듈), tb_rv32_core (코어), tb_mcu (SoC)
 │   │   ├── PROG/<test>/      rv32_rom.v · expected.hex/.trace (ISS) · rom.bin · prog.dump
 │   │   ├── FUNCTION/         run_m1.sh  : leaf 모듈 7 개
-│   │   ├── REGRESS/          run_core.sh : 코어 126 run / run_mcu.sh : SoC 66 개
+│   │   ├── REGRESS/          run_core.sh : 코어 126 run / run_mcu.sh : SoC 67 개
 │   │   └── GLS/              run_gls.sh : post-route GLS (P&R netlist + SDF, SS/FF), "chip" 인자 = 칩 레벨 (PAD 모델)
 │   ├── SYN/
 │   │   ├── cons/             mcu_top_10ns.sdc, mcu_chip_top_10ns.sdc (M5), rv32_ram_10ns.sdc
@@ -91,6 +91,7 @@ cd proj2_make/TOP/LEC          ; bash make_lec_pkg_chip_v2p05.sh   # golden = ne
 | M5-7 | fmax 탐색 : 칩 P&R 3 ns 목표 → reg2reg −44 ps (5 path) · max_tran 3 net만 남음, 약 330 MHz 까지 구조적 여유 (아래 "fmax 탐색") | 미달 (기록) |
 | M5-7 | clock gating (core) : flop 98.6 % 게이팅, 펌웨어 activity 기준 전력 −67 % · 면적 −13 %, LEC PASS · GLS PASS (아래 "Clock gating") | 완료 |
 | TB | mutation 21 종 (RTL 버그 주입) : 미검출 6 종 분석 → 실제 빈틈 1 종 (인터럽트에 걸린 csrw minstret 이 카운터를 써 버림) 은 t11_irq_csr 추가로 검출, 5 종은 중복 로직이라 등가 (아래) | 16 / 16 검출 |
+| TB | 오류 응답 경로 `t12_pslverr` : UART V4 가 CFG_BUSY 중 CTRL · BAUDDIV 쓰기를 거절 (PSLVERR) → APB bridge `o_err` → dbus → core `i_dmemErr` → store access fault (mcause 7, mtval = 레지스터 주소) 2 회, 거절된 쓰기는 값 유지, IRQ_EN 은 거절 안 됨. ISS 는 CFG_BUSY 를 모델링하지 않아 `check_replay.py` 가 UART CTRL / BAUDDIV word store 의 cause 7 만 RTL 판정으로 받음 | PASS (replay MD5OK) |
 | 데모 | UART 콘솔 펌웨어 (d01_demo) 로 칩 합성 · P&R · LEC · GLS 다시 수행 (아래 "데모 칩") | RTL · LEC · GLS SS PASS, GLS FF 미실시 |
 | M5-8 | CTS slew 목표 수정 (v2p04 · v2p05) : SDC `set_clock_transition 0.05` 가 CCOpt 목표로 쓰임 → `target_max_trans 0.1` + `max_fanout 32` → slew 위반 11,279 → 0, clock 지연 −37 % (아래) | 완료 |
 | M5-8 | v2p05 sign-off 재실행 : Tempus setup +1.213 / hold +0.010 · GLS SS/FF halt@41501 · LEC 10,863 EQ · PVS DRC v2p03 과 rule 별 동일 | PASS |
