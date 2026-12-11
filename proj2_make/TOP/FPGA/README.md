@@ -18,6 +18,7 @@ CAMERA 헤더 (Select SW = CAMERA) : G15 = uartTx (스코프)
 | `scripts/build_fpga.tcl` · `build_vitis.tcl` | GUI 순서를 Tcl로 옮긴 것 (실측은 GUI로 진행 · 스크립트 batch 실행은 미확인) |
 | `sim/tb_fpga_core.v` | 보드 속도 시뮬레이션 (50 / 48 MHz, host 115,200) · 결과 `tb_fpga_core_result.txt` |
 | `../SIM/PROG/d02_fpga` · `TOOLS/tests/d02_fpga.c` | 펌웨어 : `d01_demo`에서 BAUDDIV 1 → 25, TICK 2,000 → 1,000,000 (20 ms)만 변경 |
+| **`LAB.md`** · `src/mcu_fpga_lab.xdc` · `scripts/build_lab.tcl` · `sw/relay_lab.c` · `sim/tb_lab.v` · `../SIM/PROG/d03_lab*` | **보드 실험 (2026-12-11)** : 인터럽트 지연 scope · 버스 오류 ILA · UART 허용 오차 |
 
 ## 결과 (2026-12-03)
 | 항목 | 값 |
@@ -30,7 +31,18 @@ CAMERA 헤더 (Select SW = CAMERA) : G15 = uartTx (스코프)
 | 시간 교차 확인 (`stat`) | mcycle / 50 MHz = 18.41 s · timer tick × 20 ms = 18.40 s |
 | GPIO IRQ | PL PB1 누른 횟수 = `btn` 값 |
 
-## 사진 · 측정
+## 보드 실험 (2026-12-11) — 자세한 내용 [`LAB.md`](LAB.md)
+
+| 실험 | 시뮬레이션 | 보드 |
+|---|---|---|
+| 인터럽트 지연 (GPIO 핀 ↑ → trap 핸들러 첫 store, scope) | 340 ns (17 cycles) | **336 ns** |
+| `lat` (mcycle, 256 회) | 24 / 24 | **24 / 24 · avg 24.00** |
+| 버스 오류 ILA (CFG_BUSY 중 CTRL 쓰기) | PSLVERR → trap | 같은 cycle `apbErr` · `dErr` · CSR trap 입력, 9 cycles 뒤 핸들러 store · `mtval 4000000c` |
+| UART 허용 오차 (`~sweep`) | ≈ ±4.6 % | 110 k ~ 121 k baud OK (−4.7 % ~ +4.8 %) |
+
+<img src="docs/lab_scope_irq.jpg" width="440"> <img src="docs/lab_ila_apb.png" width="520">
+
+## 사진 · 측정 (2026-12-03)
 
 **보드 동작.** 콘솔에서 `led 5` 입력 → PL LED4..LED1 = 0101 (LED3 · LED1 점등). 왼쪽 위는 같은 사진의 LED 부분 확대.
 

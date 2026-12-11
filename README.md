@@ -97,6 +97,7 @@ cd proj2_make/TOP/LEC          ; bash make_lec_pkg_chip_v2p05.sh   # golden = ne
 | M5-8 | v2p05 sign-off 재실행 : Tempus setup +1.213 / hold +0.010 · GLS SS/FF halt@41501 · LEC 10,863 EQ · PVS DRC v2p03 과 rule 별 동일 | PASS |
 | M5-8 | PVS LVS (flat, Virtuoso merge GDS) : schematic 소자 PMOS 113,986 · NMOS 102,175 전부 일치, 불일치는 PAD black box 경계 · 핀 label 뿐 (v2p03 도 같은 구성) | core 일치 |
 | FPGA | 같은 RTL 을 CORE-5300 (XC7Z010) 에 : 50 MHz WNS +6.528 ns, 보드 콘솔 동작, UART 8.66 µs/bit 실측 ([`FPGA/`](proj2_make/TOP/FPGA)) | 보드 동작 |
+| FPGA LAB | 보드 실측 : 인터럽트 지연 336 ns (시뮬레이션 340 ns) · `lat` 24/24 cycles · 버스 오류 PSLVERR → trap 을 ILA 로 캡처 · UART 허용 오차 −4.7 ~ +4.8 % ([`FPGA/LAB.md`](proj2_make/TOP/FPGA/LAB.md)) | 보드 실측 |
 
 검증 범위 : 게이트 레벨은 펌웨어 1 개 (p03_uart : UART 루프백 · 인터럽트 · 타이머) 만 실행했다.
 나머지 65 개 테스트는 RTL 결과다. ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 합성 · P&R 을 다시 해야 한다.
@@ -305,3 +306,6 @@ ASIC sign-off 한 RTL 을 바꾸지 않고 보드 wrapper 만 붙여 Zynq PL 에
 | 보드 | Tera Term 에서 help · led · sw · stat · exit 응답, LED · 스위치 값 일치 |
 | 스코프 | TX 'U' (0x55) 5 bit = 43.3 µs → 8.66 µs/bit (설계 8.664 µs) |
 | 교차 확인 | `stat` : mcycle / 50 MHz = 18.41 s · timer tick × 20 ms = 18.40 s · 버튼 IRQ 수 = 누른 횟수 |
+| 인터럽트 지연 (12-11) | GPIO 핀 ↑ → trap 핸들러 첫 store : scope **336 ns** (시뮬레이션 340 ns = 17 cycles) · `lat` 256 회 24 / 24 cycles |
+| 버스 오류 (12-11) | ILA : CFG_BUSY 중 CTRL 쓰기 → PSLVERR · dErr · trap 같은 cycle, 9 cycles 뒤 핸들러 store · `err traps=1 mtval=4000000c OK` |
+| UART 허용 오차 (12-11) | PS 쪽 baud 110,000 ~ 121,000 OK (−4.7 % ~ +4.8 %) · 109 k / 122 k FAIL |

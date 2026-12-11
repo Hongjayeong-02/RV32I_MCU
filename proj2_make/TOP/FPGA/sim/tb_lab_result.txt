@@ -1,0 +1,24 @@
+# tb_lab : mcu_fpga_core #(.LAB(1)) + d03_lab , clk_sys 50 MHz / clk_uart 48 MHz , host 115,200 (Icarus)
+#   run 1 : lat (pin-to-pin latency = what the scope should show)
+#   run 2 : +NOLAT : err , echo , stat
+
+[TB] first start bit width = 8666.9 ns (expected 8666.7 ns)
+
+RV32I MCU lab (lat | pulse | err | echo | stat)
+> lat
+lat n=256 min=24 max=24 avg_x100=2400 cycles
+> 
+[TB] pin-to-pin je_rx^ -> je_halt^ : n=256 min=340.0 ns max=340.0 ns avg=340.0 ns (= 17.00 .. 17.00 cycles @ 20 ns)
+
+--- run 2 (+NOLAT)
+RV32I MCU lab (lat | pulse | err | echo | stat)
+> err
+err traps=1 mtval=4000000c OK
+> echo
+echo : ESC ends
+ABCDEFGH
+echo end
+> stat
+cycle=00098c76 instret=000438fd gpio_irq=0 berr=1
+> 
+[TB] done at 17319.7 us , chars 195

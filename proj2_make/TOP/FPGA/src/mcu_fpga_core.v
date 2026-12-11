@@ -14,8 +14,15 @@
 //            SW3 = 1 : MCU RX held at idle (1) -> PL-only run without PS software
 //            (bitstream from Vivado Hardware Manager, banner checked on the scope)
 //   probes : CAMERA header (Select SW = CAMERA) : G15 = uartTx, M17 = uartRx, M18 = halt
+//
+//   LAB = 1 (scripts/build_lab.tcl, firmware d03_lab) : board experiments, mcu_top unchanged
+//     i_gpioIn[3] = PB1 | GPIO_OUT[1]   (GPIO_OUT[1] = interrupt stimulus, looped back here)
+//     M17 (je_rx)  = GPIO_OUT[1]  stimulus    -> scope CH1
+//     M18 (je_halt)= GPIO_OUT[0]  ISR mark    -> scope CH2   (rising to rising = latency)
 // -----------------------------------------------------------------------------
-module mcu_fpga_core (
+module mcu_fpga_core #(
+        parameter       LAB = 0
+) (
         input   wire            i_clkSys,
         input   wire            i_clkUart,
         input   wire            i_locked,
@@ -35,6 +42,8 @@ module mcu_fpga_core (
 wire            w_rst_n = i_locked & ~i_btn[0];
 wire            w_halt;
 wire            w_rx    = i_sw[3] ? 1'b1 : i_uartRx;
+wire    [3:0]   w_gpioOut;
+wire            w_btnIn = (LAB != 0) ? (i_btn[1] | w_gpioOut[1]) : i_btn[1];
 
 mcu_top u_mcu (
         .i_clkSys       (i_clkSys),
@@ -42,13 +51,14 @@ mcu_top u_mcu (
         .i_rst_n        (w_rst_n),
         .i_uartRx       (w_rx),
         .o_uartTx       (o_uartTx),
-        .i_gpioIn       ({i_btn[1], i_sw[2:0]}),
-        .o_gpioOut      (o_led),
+        .i_gpioIn       ({w_btnIn, i_sw[2:0]}),
+        .o_gpioOut      (w_gpioOut),
         .o_halt         (w_halt)
 );
 
+assign o_led    = w_gpioOut;
 assign o_jeTx   = o_uartTx;
-assign o_jeRx   = w_rx;
-assign o_jeHalt = w_halt;
+assign o_jeRx   = (LAB != 0) ? w_gpioOut[1] : w_rx;
+assign o_jeHalt = (LAB != 0) ? w_gpioOut[0] : w_halt;
 
 endmodule
