@@ -163,7 +163,7 @@ cd proj2_make/TOP/SIM/GLS      ; bash run_gls_v2p06.sh       # 결과 chip_v2p06
 
 > [!NOTE]
 > 검증 범위 : 게이트 레벨은 펌웨어 1 개 (p03_uart : UART 루프백 · 인터럽트 · 타이머) 만 실행했다.
-> 나머지 65 개 테스트는 RTL 결과다. ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 합성 · P&R 을 다시 해야 한다.
+> 나머지 66 개 테스트는 RTL 결과다. ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 합성 · P&R 을 다시 해야 한다.
 > I/O 타이밍과 PAD 는 M5 에서 칩 SDC (출력 PAD 경로 40 % budget) 와 칩 GLS 로 확인했다. LVS 는 PAD 를 black box 로 두고 flat 으로 돌려
 > core 소자 일치까지 확인했다. PAD 경계 · 핀 label 불일치는 UART V3 와 같은 IO 라이브러리 한계다 (아래 "v2p05").
 
