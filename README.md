@@ -1,7 +1,7 @@
 # PROJ2 : RV32I MCU — RTL to GDS
 
 직접 설계한 RV32I 5단 파이프라인 CPU + UART V4 + GPIO / Timer / TEST 를 묶은 MCU (목표 약 3만 instance).
-설계 사양 : Claude Docs "UART V4 MCU (RV32I) 설계 사양서" Rev 1.2. 폴더 구조는 PROJ1 과 같다.
+설계 사양 : "UART V4 MCU (RV32I) 설계 사양서" Rev 1.2. 폴더 구조는 PROJ1 과 같다.
 
 사용 도구 : Xcelium · Genus · Conformal · Innovus · Tempus · Voltus · Virtuoso · PVS (GPDK045)
 

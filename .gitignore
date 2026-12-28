@@ -55,3 +55,4 @@ proj2_make/TOP/SIM/GLS/chip*/*
 proj2_make/TOP/APR/old_init_scripts/
 *.dat/
 *.tch
+.rs_*.tstamp
