@@ -1,8 +1,48 @@
-
 # PROJ2 : RV32I MCU — RTL to GDS
 
 직접 설계한 RV32I 5단 파이프라인 CPU + UART V4 + GPIO / Timer / TEST 를 묶은 MCU (목표 약 3만 instance).
 설계 사양 : Claude Docs "UART V4 MCU (RV32I) 설계 사양서" Rev 1.2. 폴더 구조는 PROJ1 과 같다.
+
+사용 도구 : Xcelium · Genus · Conformal · Innovus · Tempus · Voltus · Virtuoso · PVS (GPDK045)
+
+## 한눈에 보기
+
+| 단계 | 결과 | 자세히 |
+|---|---|---|
+| RTL 검증 | SoC 67 PASS · mutation 21 종 : 16 종 검출 (빈틈 1 종은 `t11_irq_csr` 로 보강), 5 종은 등가 (RTL 을 읽고 판정) | [TB 신뢰성](#tb-신뢰성--mutation) |
+| 합성 | 칩 27,284 inst · slack +1.717 ns @10 ns | [진행 상황](#진행-상황) |
+| P&R | die 1000 × 1000 µm · PAD 22 + corner 4 · DRC 0 | [M5 결과](#m5-칩-레벨-결과와-판단) |
+| CTS (v2p05) | slew 위반 11,279 → 0 · clock 지연 −37 % | [v2p05](#v2p05--cts-slew-수정과-sign-off-재실행) |
+| Sign-off STA (v2p05) | Tempus setup +1.213 / hold +0.010 ns · CDC +8.229 ns · 위반 0 | [v2p05](#v2p05--cts-slew-수정과-sign-off-재실행) |
+| hold ECO (v2p06) | derate ±5 % 에서 hold −0.004 → 0.000 ns (위반 4 → 0) · `CLKBUFX2` 4 개 추가 | [v2p06](#v2p06--hold-eco-와-flat-ocv-derate) |
+| LEC | 합성 ↔ P&R 10,863 Equivalent (v2p05) | [v2p05](#v2p05--cts-slew-수정과-sign-off-재실행) |
+| GLS | post-route SS / FF : halt@41501 = RTL · SDFINF 0 | [v2p05 · v2p06](#v2p05--cts-slew-수정과-sign-off-재실행) |
+| static IR (Voltus) | VSS max 2.262 mV (threshold 90 mV) | [v2p05](#v2p05--cts-slew-수정과-sign-off-재실행) |
+| GDS | merge + SEALRING · LOGO → 1020 × 1020 µm · Stream Out 0 error | [진행 상황](#진행-상황) |
+| FPGA (CORE-5300) | 50 MHz WNS +6.528 ns · 보드 콘솔 동작 · 인터럽트 지연 336 ns (시뮬레이션 340 ns) | [FPGA](#fpga-core-5300) |
+
+> [!NOTE]
+> 남은 것 : PVS DRC METAL4 124 + 6 (PAD ring) · soft_check 1,000 + 1 (기판), LVS 는 core 소자 일치 · PAD 경계 MISMATCH (v2p05).
+> v2p06 은 LEC · PVS · GDS 를 다시 돌리지 않았다.
+
+## 목차
+
+- [폴더 구조와 실행 명령](#폴더-구조와-실행-명령)
+- [진행 상황 (단계별 전체 표)](#진행-상황)
+- [TB 신뢰성 : mutation](#tb-신뢰성--mutation)
+- [M4 에서 생긴 문제와 결정](#m4-에서-생긴-문제와-결정)
+- [M5 칩 레벨 결과와 판단 (PVS DRC 포함)](#m5-칩-레벨-결과와-판단)
+- [fmax 탐색](#fmax-탐색-같은-rtl-클럭-목표만-변경)
+- [Clock gating](#clock-gating-core-mcu_top-10-ns)
+- [데모 칩 (UART 콘솔 펌웨어)](#데모-칩-uart-콘솔-펌웨어)
+- [v2p05 : CTS slew 수정과 sign-off 재실행](#v2p05--cts-slew-수정과-sign-off-재실행)
+- [v2p06 : hold ECO 와 flat OCV derate](#v2p06--hold-eco-와-flat-ocv-derate)
+- [FPGA (CORE-5300)](#fpga-core-5300)
+
+## 폴더 구조와 실행 명령
+
+<details>
+<summary>폴더 구조</summary>
 
 ```
 PROJ2/
@@ -33,7 +73,11 @@ PROJ2/
     └── riscv_tests_env/      riscv-tests 를 이 메모리 맵에서 돌리는 env
 ```
 
-## 실행 (서버, Xcelium · Genus)
+</details>
+
+<details>
+<summary>실행 명령 (서버, Xcelium · Genus)</summary>
+
 ```
 cd proj2_make/TOP/SIM/FUNCTION ; bash run_m1.sh              # leaf 모듈
 cd proj2_make/TOP/SIM/REGRESS  ; bash run_core.sh [quick]    # 코어 (wait 0/1)
@@ -63,11 +107,25 @@ cd proj2_make/TOP/APR/work_chip_v2p05 ; innovus -files ../scripts_chip/run_v2p05
 cd proj2_make/TOP/APR/work_chip_v2p05 ; tempus -files ../scripts_chip/sta_tempus_chip.tcl   # 끝나면 exit
 cd proj2_make/TOP/SIM/GLS      ; bash run_gls_v2p05.sh       # 결과 chip_v2p05/gls_results.txt
 cd proj2_make/TOP/LEC          ; bash make_lec_pkg_chip_v2p05.sh   # golden = netlist_chip_10ns_v2p03 (P&R 이 읽은 netlist)
+# v2p06 : hold ECO (v2p05 DB 복원, derate 0.95 / 1.05 에서 optDesign -postRoute -hold) → Tempus derate 스윕 → GLS
+cd proj2_make/TOP/APR/work_chip_v2p06 ; innovus -nowin -files ../scripts_chip/run_v2p06_eco.tcl -log ../log/apr_chip_v2p06b_eco
+cd proj2_make/TOP/APR/work_chip_v2p06 ; tempus -files ../scripts_chip/sta_derate_mcu.tcl -log tempus_derate.log   # 결과 rpt_derate/
+cd proj2_make/TOP/APR/work_chip_v2p05 ; tempus -files ../scripts_chip/sta_hold4_mcu.tcl -log tempus_hold4.log     # ECO 전 hold 위반 경로, 결과 rpt_hold4/
+cd proj2_make/TOP/SIM/GLS      ; bash run_gls_v2p06.sh       # 결과 chip_v2p06/gls_results.txt
 ```
+
 서버에 python3 가 없으면 주변장치 테스트 (p*) 는 trace / event 파일을 `PROG/<t>/replay.md5` 와 비교한다
 (replay PASS 를 확인한 실행과 바이트가 같으면 MD5OK).
 
+</details>
+
 ## 진행 상황
+
+요약은 위 "한눈에 보기". 아래는 단계별 전체 표이다.
+
+<details>
+<summary>전체 표 (30 행)</summary>
+
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | M0 | RAM 단독 합성 sweep → 1 KB (15,226 inst, slack +2.458 ns @10 ns) | 완료 |
@@ -96,17 +154,25 @@ cd proj2_make/TOP/LEC          ; bash make_lec_pkg_chip_v2p05.sh   # golden = ne
 | M5-8 | CTS slew 목표 수정 (v2p04 · v2p05) : SDC `set_clock_transition 0.05` 가 CCOpt 목표로 쓰임 → `target_max_trans 0.1` + `max_fanout 32` → slew 위반 11,279 → 0, clock 지연 −37 % (아래) | 완료 |
 | M5-8 | v2p05 sign-off 재실행 : Tempus setup +1.213 / hold +0.010 · GLS SS/FF halt@41501 · LEC 10,863 EQ · PVS DRC v2p03 과 rule 별 동일 | PASS |
 | M5-8 | PVS LVS (flat, Virtuoso merge GDS) : schematic 소자 PMOS 113,986 · NMOS 102,175 전부 일치, 불일치는 PAD black box 경계 · 핀 label 뿐 (v2p03 도 같은 구성) | core 일치 |
+| M5-9 | hold ECO (v2p06) : flat OCV derate ±5 % 에서 hold −0.004 → 0.000 ns (Innovus, 위반 4 → 0), `CLKBUFX2` 4 개 추가, setup +0.771 ns 그대로 · derate ±10 % 는 hold −0.007 ns 남음 (아래 "v2p06") | 완료 (LEC · PVS · GDS 미실시) |
+| M5-9 | v2p06 GLS SS / FF (p03_uart) : halt@41501 = RTL · SDFINF 0 · SS 위반 목록이 v2p05 와 같음 | PASS |
 | FPGA | 같은 RTL 을 CORE-5300 (XC7Z010) 에 : 50 MHz WNS +6.528 ns, 보드 콘솔 동작, UART 8.66 µs/bit 실측 ([`FPGA/`](proj2_make/TOP/FPGA)) | 보드 동작 |
 | FPGA LAB | 보드 실측 : 인터럽트 지연 336 ns (시뮬레이션 340 ns) · `lat` 24/24 cycles · 버스 오류 PSLVERR → trap 을 ILA 로 캡처 · UART 허용 오차 −4.7 ~ +4.8 % ([`FPGA/LAB.md`](proj2_make/TOP/FPGA/LAB.md)) | 보드 실측 |
 
-검증 범위 : 게이트 레벨은 펌웨어 1 개 (p03_uart : UART 루프백 · 인터럽트 · 타이머) 만 실행했다.
-나머지 65 개 테스트는 RTL 결과다. ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 합성 · P&R 을 다시 해야 한다.
-I/O 타이밍과 PAD 는 M5 에서 칩 SDC (출력 PAD 경로 40 % budget) 와 칩 GLS 로 확인했다. LVS 는 PAD 를 black box 로 두고 flat 으로 돌려
-core 소자 일치까지 확인했다. PAD 경계 · 핀 label 불일치는 UART V3 와 같은 IO 라이브러리 한계다 (아래 "v2p05").
+</details>
+
+> [!NOTE]
+> 검증 범위 : 게이트 레벨은 펌웨어 1 개 (p03_uart : UART 루프백 · 인터럽트 · 타이머) 만 실행했다.
+> 나머지 65 개 테스트는 RTL 결과다. ROM 이 netlist 안에 합성되므로 펌웨어를 바꾸면 합성 · P&R 을 다시 해야 한다.
+> I/O 타이밍과 PAD 는 M5 에서 칩 SDC (출력 PAD 경로 40 % budget) 와 칩 GLS 로 확인했다. LVS 는 PAD 를 black box 로 두고 flat 으로 돌려
+> core 소자 일치까지 확인했다. PAD 경계 · 핀 label 불일치는 UART V3 와 같은 IO 라이브러리 한계다 (아래 "v2p05").
 
 ## TB 신뢰성 : mutation
 
 RTL 에 버그를 하나씩 넣고 코어 TB (wait 0/1) · SoC TB 가 FAIL 하는지 본다. 21 종 중 15 종 검출, 6 종 미검출.
+
+<details>
+<summary>미검출 변형 판정표 (6 종)</summary>
 
 | 미검출 변형 | 판정 | 근거 |
 |---|---|---|
@@ -117,9 +183,15 @@ RTL 에 버그를 하나씩 넣고 코어 TB (wait 0/1) · SoC TB 가 FAIL 하�
 | bubble 에서 selEx 를 안 지움 | 등가 | bubble 은 valid 0 · regWrite 0 · branch 0 이라 operand 값이 어디에도 쓰이지 않음 |
 | misaligned jump 도 redirect | 등가 (구조적) | 다음 사이클 MEM 의 예외가 IF/ID/EX 를 모두 flush 하고 mtvec 로 감. 차이는 버려질 fetch 주소뿐 |
 
+</details>
+
 등가 판정은 RTL 을 읽고 내린 것이고 형식 검증으로 증명한 것은 아니다.
 
 ## M4 에서 생긴 문제와 결정
+
+<details>
+<summary>문제 · 원인 · 조치 표 (5 건)</summary>
+
 | 문제 | 원인 | 조치 |
 |---|---|---|
 | LEC RTL ↔ 합성 : 단순 flat 비교에서 non-equivalent 9,464 점 | boundary optimization · 순차 상수 제거로 키 포인트 대응이 깨짐 | Genus 가 쓰는 LEC dofile (fv_map, 계층 비교) 사용 → PASS |
@@ -128,6 +200,8 @@ RTL 에 버그를 하나씩 넣고 코어 TB (wait 0/1) · SoC TB 가 FAIL 하�
 | GLS 첫 실행 FAIL (SDF 에러 0, 위반 0 인데 halt 안 됨) | `saveNetlist -flat` 이름 (`\u_uart/g2717`) 과 `write_sdf` 계층 이름 (`u_uart/g2717`) 불일치 → 블록 안 셀 지연 · 체크가 통째로 빠져 APB 쓰기가 사라지는 race | 계층 netlist (`mcu_top_pnr_hier.v`) 로 GLS, 결과표에 SDFINF 개수 표시 (0 이어야 함). flat netlist 는 LEC 용 |
 | GLS Annotation 경고 2,377 개 | `-recrem split` 의 REMOVAL 체크가 셀 모델에 없음 | 개수 확인 : RN flop 2,291 + SN flop 86 = 2,377 → 전부 리셋 해제 체크, 무해 (STA 에서 확인) |
 
+</details>
+
 원인 추적 방법 (GLS) : RTL · SDF 없는 GLS · SDF 있는 GLS 에 같은 probe (리셋, PC) 를 걸어
 처음 갈라지는 지점을 찾고, 펌웨어 디스어셈블리로 그 지점의 검사 (BAUDDIV 읽기) 를 확인했다.
 
@@ -135,6 +209,9 @@ RTL 에 버그를 하나씩 넣고 코어 TB (wait 0/1) · SoC TB 가 FAIL 하�
 
 **블록 vs 칩.** UART V3 PAD 칩은 PAD 82 개가 die 를 정했고 (pad-limited, 1.9 mm, density 0.2 %),
 MCU 칩은 PAD 22 개에 코어가 die 를 정한다 (core-limited, 1 mm, density 약 52 %).
+
+<details>
+<summary>항목별 판단 표 (8 건)</summary>
 
 | 항목 | 내용 | 판단 |
 |---|---|---|
@@ -146,6 +223,8 @@ MCU 칩은 PAD 22 개에 코어가 die 를 정한다 (core-limited, 1 mm, densit
 | GDS map | Innovus `streamOut` 에 PDK Innovus map 지정 (`stream_pdkmap_chip.tcl`) | V3 에서 map 없이 Metal 이 Via 층으로 들어간 문제 회피 |
 | Stream In 대상 라이브러리 | 1 차 시도에서 3 회 모두 V3 라이브러리로 들어감 (GUI Library 칸이 이전 값 유지) | 들어간 셀 1 개 삭제 후 재실행. `mcu_final.il` 이 라이브러리별 셀 존재를 먼저 출력하도록 함 |
 | SEALRING 크기 | `mcu_chip_top~>bBox` 가 80 ~ 920 (자기 도형만, PAD · 표준셀 · die 경계 제외) | 배치한 인스턴스 bBox 기준으로 수정. 칩 왼쪽 끝 9.995 는 IO GDS PAD 금속의 −0.005 µm (V3 §7.7 기록과 같음) |
+
+</details>
 
 **PVS DRC (최종 셀 `mcu_chip_final`, SEALRING · LOGO 포함)**
 
@@ -291,12 +370,54 @@ P&R 이 실제로 읽은 `netlist_chip_10ns_v2p03` (p03_uart ROM) 으로 바꾸�
 layout 쪽 unmatched 282 개는 flatten 으로 풀린 PAD 내부 소자, schematic 쪽 129 개는 PAD instance 수와 같다. 불일치 instance 목록은 PAD 계열뿐이고 report 에 `u_mcu` 는 0 회.
 core 소자 증가 (+349 / +349) 는 CTS buffer 증가분이다. 판정은 MISMATCH 이고 남은 원인은 IO 라이브러리 (PAD 핀 label · IO bulk), UART V3 와 같다.
 
+## v2p06 : hold ECO 와 flat OCV derate
+
+**결과.** derate ±5 % 에서 hold −0.004 → 0.000 ns (위반 4 → 0), setup +0.771 ns 그대로. 추가한 것은 `CLKBUFX2` 4 개뿐이다. ±10 % 에서는 hold −0.007 ns 가 남는다.
+
+v2p05 의 hold +0.010 ns 는 derate 를 걸지 않은 값이다 (`set_clock_uncertainty -hold 0.05` 는 slack 에 이미 들어 있음).
+flat OCV (`set_timing_derate -early X -late Y`, `onChipVariation` · CPPR both) 를 걸고 Tempus 로 sign-off view (setup `FUNC_SS_WORST` · hold `FUNC_FF_BEST`, SI on) 를 다시 봤다. DB 는 읽기만 한다 ([`sta_derate_mcu.tcl`](proj2_make/TOP/APR/scripts_chip/sta_derate_mcu.tcl)).
+
+| derate (early / late) | setup WNS | hold WNS v2p05 | hold WNS v2p06 |
+|---|---|---|---|
+| 없음 | +1.213 | +0.010 | +0.012 |
+| 0.97 / 1.03 | +0.941 | −0.001 | 0.000 |
+| 0.95 / 1.05 | +0.773 | −0.004 | +0.001 |
+| 0.90 / 1.10 | +0.333 | −0.011 | −0.007 |
+
+setup 은 v2p05 와 v2p06 이 소수 셋째 자리까지 같다. v2p05 열은 같은 derate loop 를 `work_chip_v2p05` 의 DB 에 건 결과이다.
+
+**위반 경로 (v2p05, derate ±5 %).** hold WNS −0.004 · TNS −0.007 ns, 위반 4 경로. 전부 CLK_SYS 안의 flop → flop 직결 (사이에 논리 없음) 이고 동기화기 chain 뒤쪽이다 ([`sta_hold4_mcu.tcl`](proj2_make/TOP/APR/scripts_chip/sta_hold4_mcu.tcl)).
+
+| 모듈 | 시작점 → 끝점 | slack (ns) |
+|---|---|---|
+| u_gpio | `r_sync2_reg[1]/Q` → `r_prev_reg[1]/D` | −0.004 |
+| u_evOverflow | `r_reqSync3_reg/Q` → `o_pulse_reg/SE` | −0.001 |
+| u_evParity | `r_reqSync3_reg/Q` → `o_pulse_reg/SE` | −0.001 |
+| u_evFrame | `r_reqSync3_reg/Q` → `o_pulse_reg/SE` | −0.000 |
+
+**ECO.** v2p05 의 `ChipFinish.dat` 을 복원하고 derate 0.95 / 1.05 를 건 채 `setOptMode -holdTargetSlack 0` → `optDesign -postRoute -hold` 를 한 번 돌렸다 ([`run_v2p06_eco.tcl`](proj2_make/TOP/APR/scripts_chip/run_v2p06_eco.tcl)). 추가된 것은 `CLKBUFX2` 4 개 (31,587 → 31,591 instance, 제거 0). 이름이 위 경로의 net 과 대응한다 : `FE_PHC6687_r_sync2_1`, `FE_PHC6688 · 6689 · 6690_r_reqSync3`.
+
+| derate ±5 % (Innovus) | v2p05 | v2p06 |
+|---|---|---|
+| hold WNS | −0.004 (TNS −0.009 · 위반 4) | 0.000 (위반 0) |
+| setup WNS | +0.771 | +0.771 |
+
+- 같은 run 의 확인 : `verify_drc` 0 · `verifyConnectivity` 12 (v2p05 와 같음) · max_transition 1 net (−0.004 ns) 은 v2p05 에도 있던 것이고 Tempus 에서는 0 이다.
+- Innovus 와 Tempus 는 같은 DB 에서 slack 이 1 ~ 2 ps 다르다 : ±5 % hold 0.000 / +0.001 · setup +0.771 / +0.773, derate 없음 hold +0.014 / +0.012.
+- ECO 전 Innovus 수치는 첫 시도 (`holdTargetSlack 0.005`, 채택하지 않음) 의 `timeDesign` 이다. DB 와 derate 는 같다.
+
+**GLS (v2p06 netlist · SDF, p03_uart).** SS (max SDF) PASS 2 / FAIL 0 · FF (min SDF) PASS 2 / FAIL 0 · halt@41501 = RTL · SDFINF 0.
+SS 타이밍 위반 4 (동기화기 1단 3 + `r_ifidInst_reg[5]`) 는 v2p05 와 같은 목록이고 FF 는 0 이다.
+
+> [!NOTE]
+> **하지 않은 것.** v2p06 LEC (v2p05 는 10,863 Equivalent) · PVS DRC / LVS · GDS merge 는 다시 돌리지 않았다. 바뀐 것은 buffer 4 개뿐이지만 위 세 가지를 다시 확인하지는 않았다.
+> hold 목표를 0 으로 잡았으므로 ±5 % 에서도 여유는 0 ps 에 가깝고, ±10 % 에서는 hold −0.007 ns 가 남는다.
+
 ## FPGA (CORE-5300)
 
 ASIC sign-off 한 RTL 을 바꾸지 않고 보드 wrapper 만 붙여 Zynq PL 에 올렸다. PS 는 UART 중계만 한다. 자세한 내용 · 막혔던 곳은 [`FPGA/README.md`](proj2_make/TOP/FPGA/README.md).
 
 <img src="proj2_make/TOP/FPGA/docs/board_led5.jpg" width="560"> <img src="proj2_make/TOP/FPGA/docs/scope_tx_U.jpg" width="400">
-
 
 | 항목 | 결과 |
 |---|---|
